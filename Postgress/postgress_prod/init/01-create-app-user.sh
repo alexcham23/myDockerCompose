@@ -1,0 +1,21 @@
+#!/bin/bash
+set -e
+
+APP_PASS=$(cat /run/secrets/pg_app_password)
+
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
+    CREATE USER ${POSTGRES_APP_USER} WITH PASSWORD '${APP_PASS}';
+    GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${POSTGRES_APP_USER};
+    GRANT USAGE ON SCHEMA public TO ${POSTGRES_APP_USER};
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${POSTGRES_APP_USER};
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${POSTGRES_APP_USER};
+
+    -- Asegura que futuras tablas y secuencias creadas por el admin también hereden permisos CRUD
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${POSTGRES_APP_USER};
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT USAGE, SELECT ON SEQUENCES TO ${POSTGRES_APP_USER};
+EOSQL
+
+# Dar permisos 
+# chmod +x init/01-create-app-user.sh
