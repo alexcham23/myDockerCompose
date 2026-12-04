@@ -1,0 +1,2 @@
+VALKEY_VERSION=8.0.1-alpine
+VALKEY_APP_USER=    # Usuario para la base de datos

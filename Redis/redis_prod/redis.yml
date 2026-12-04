@@ -1,0 +1,64 @@
+services:
+  valkey:
+    image: valkey/valkey:${VALKEY_VERSION}
+    container_name: valkey_prod
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      VALKEY_APP_USER: ${VALKEY_APP_USER}
+    secrets:
+      - valkey_admin_password
+      - valkey_app_password
+    # Genera el archivo ACL en memoria (/tmp/users.acl) leyendo los secretos antes de iniciar
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ADMIN_PASS=$$(cat /run/secrets/valkey_admin_password)
+        APP_PASS=$$(cat /run/secrets/valkey_app_password)
+        cat <<EOF > /tmp/users.acl
+        user default off
+        user admin on >$${ADMIN_PASS} ~* &* +@all
+        user $${VALKEY_APP_USER} on >$${APP_PASS} ~* &* +@all -@admin -@dangerous
+        EOF
+        exec valkey-server /etc/valkey/valkey.conf --aclfile /tmp/users.acl
+    # SIN 'ports': solo accesible desde contenedores en backend_internal
+    volumes:
+      - valkey_prod_data:/data
+      - ./conf/valkey.conf:/etc/valkey/valkey.conf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1.5G
+          cpus: "1.0"
+        reservations:
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli --user admin --pass \"$$(cat /run/secrets/valkey_admin_password)\" ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_internal
+
+secrets:
+  valkey_admin_password:
+    file: ./secrets/valkey_admin_password.txt
+  valkey_app_password:
+    file: ./secrets/valkey_app_password.txt
+
+volumes:
+  valkey_prod_data:
+    name: valkey_prod_data
+
+networks:
+  backend_internal:
+    name: backend_internal
+    driver: bridge
+    internal: true
