@@ -1,0 +1,55 @@
+services:
+  mysql:
+    image: mysql:8.4.3  # Tag fijo con parche exacto, nunca flotante
+    container_name: mysql_prod
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MYSQL_DATABASE: app_produccion
+      MYSQL_USER: app_user
+      MYSQL_PASSWORD_FILE: /run/secrets/db_user_password
+    secrets:
+      - db_root_password
+      - db_user_password
+    # SIN sección 'ports': solo accesible desde contenedores en la red interna
+    volumes:
+      - mysql_prod_data:/var/lib/mysql
+      - ./conf.d/my.cnf:/etc/mysql/conf.d/my.cnf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "2.0"
+        reservations:
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$(cat /run/secrets/db_root_password)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - backend_internal
+
+secrets:
+  db_root_password:
+    file: ./secrets/db_root_password.txt
+  db_user_password:
+    file: ./secrets/db_user_password.txt
+
+volumes:
+  mysql_prod_data:
+    name: mysql_prod_data
+
+networks:
+  backend_internal:
+    name: backend_internal
+    driver: bridge
+    internal: true  # Bloquea salida/entrada directa a Internet para la BD

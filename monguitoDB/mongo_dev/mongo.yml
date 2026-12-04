@@ -1,0 +1,41 @@
+services:
+  mongodb:
+    image: mongo:${MONGO_VERSION:-8.0}
+    container_name: mongo_local
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+      MONGO_APP_USER: ${MONGO_APP_USER}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    volumes:
+      # Datos y configuración interna (/data/db y /data/configdb)
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ./init/01-init-user.js:/docker-entrypoint-initdb.d/01-init-user.js:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.5"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - dev_network
+
+volumes:
+  mongo_data:
+    name: mongo_local_data
+  mongo_config:
+    name: mongo_local_config
+
+networks:
+  dev_network:
+    external: true

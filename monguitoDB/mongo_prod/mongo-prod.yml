@@ -1,0 +1,60 @@
+services:
+  mongodb:
+    image: mongo:${MONGO_VERSION}
+    container_name: mongo_prod
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    command: ["mongod", "--config", "/etc/mongo/mongod.conf"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+      MONGO_APP_USER: ${MONGO_APP_USER}
+    secrets:
+      - mongo_root_password
+      - mongo_app_password
+    # SIN 'ports': solo accesible desde tu contenedor backend en backend_internal
+    volumes:
+      - mongo_prod_data:/data/db
+      - mongo_prod_config:/data/configdb
+      - ./conf/mongod.conf:/etc/mongo/mongod.conf:ro
+      - ./init/01-init-user.js:/docker-entrypoint-initdb.d/01-init-user.js:ro
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+          cpus: "2.0"
+        reservations:
+          memory: 1.5G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - backend_internal
+
+secrets:
+  mongo_root_password:
+    file: ./secrets/mongo_root_password.txt
+  mongo_app_password:
+    file: ./secrets/mongo_app_password.txt
+
+volumes:
+  mongo_prod_data:
+    name: mongo_prod_data
+  mongo_prod_config:
+    name: mongo_prod_config
+
+networks:
+  backend_internal:
+    name: backend_internal
+    driver: bridge
+    internal: true

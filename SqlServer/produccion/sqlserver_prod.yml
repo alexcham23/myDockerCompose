@@ -1,0 +1,81 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:${MSSQL_VERSION}
+    container_name: sqlserver_prod
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD_FILE: /run/secrets/mssql_sa_password
+      MSSQL_PID: ${MSSQL_PID}
+      TZ: ${TZ}
+    secrets:
+      - mssql_sa_password
+    volumes:
+      - sqlserver_prod_data:/var/opt/mssql
+      - ./conf/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - ./backups:/var/opt/mssql/backup
+    deploy:
+      resources:
+        limits:
+          memory: 5G
+          cpus: "2.0"
+        reservations:
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$(cat /run/secrets/mssql_sa_password)\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - backend_internal
+
+  # Servicio efímero de inicialización: corre una sola vez y termina
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql/server:${MSSQL_VERSION}
+    container_name: sqlserver_prod_init
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    secrets:
+      - mssql_sa_password
+      - app_backend_password
+    volumes:
+      - ./init/01-security-users.sql:/init.sql:ro
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        /opt/mssql-tools18/bin/sqlcmd \
+          -S sqlserver \
+          -U sa \
+          -P "$$(cat /run/secrets/mssql_sa_password)" \
+          -v APP_PWD="$$(cat /run/secrets/app_backend_password)" \
+          -C \
+          -i /init.sql
+    networks:
+      - backend_internal
+
+secrets:
+  mssql_sa_password:
+    file: ./secrets/mssql_sa_password.txt
+  app_backend_password:
+    file: ./secrets/app_backend_password.txt
+
+volumes:
+  sqlserver_prod_data:
+    name: sqlserver_prod_data
+
+networks:
+  backend_internal:
+    name: backend_internal
+    driver: bridge
+    internal: true
